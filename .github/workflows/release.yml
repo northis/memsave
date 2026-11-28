@@ -1,0 +1,12 @@
+name: Release
+
+on:
+  push:
+    branches: [master]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    uses: northis/.github/.github/workflows/python-release.yml@master

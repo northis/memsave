@@ -92,3 +92,7 @@ edit the PNGs by hand. The maskable variant uses the same transparent artwork.
 Offline only: `tmp_path` rewrites `config.DATA_DIR`, `DB_PATH`, `IMAGES_DIR`, `THUMBS_DIR`,
 `BACKUPS_DIR`, `MODELS_DIR`; `create_app(start_jobs=False)`; fake vision/embedder and local HTML
 fixtures. Add tests for every new route, job kind, parser branch and backup path.
+
+## Releases
+
+Do not edit versions, tags or release notes. CI releases on every push to `master`: minor bump, tag, GitHub Release. Just commit and push.
