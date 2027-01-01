@@ -1,0 +1,17 @@
+[package]
+name = "memsave-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "memsave"
+path = "src/main.rs"
+
+[dependencies]
+memsave-core = { path = "../core" }
+memsave-server = { path = "../server" }
+clap.workspace = true
+anyhow.workspace = true
+serde_json.workspace = true
+tokio.workspace = true

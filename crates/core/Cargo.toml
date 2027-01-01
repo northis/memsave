@@ -1,0 +1,27 @@
+[package]
+name = "memsave-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+rusqlite.workspace = true
+reqwest.workspace = true
+anyhow.workspace = true
+chrono.workspace = true
+url.workspace = true
+sha2.workspace = true
+hex.workspace = true
+base64.workspace = true
+regex.workspace = true
+image.workspace = true
+heifer.workspace = true
+zip.workspace = true
+fastembed.workspace = true
+tokio.workspace = true
+futures-util = "0.3"
+
+[dev-dependencies]
+tempfile = "3"

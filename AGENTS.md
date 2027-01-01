@@ -1,39 +1,38 @@
 # AGENTS.md — memsave
 
-Self-hosted image archive with AI tags. FastAPI + SQLite + vanilla JS, PWA Share Target and a
-Chrome MV3 context-menu extension. No admin UI; data is a SQLite file plus image folders, and
-backup is a CLI command.
+Self-hosted image archive with AI tags. Rust (axum + rusqlite) server, vanilla JS PWA and a
+Kotlin Android app. Data is a SQLite file plus image folders; backup is a CLI command.
 
 ## Layout
 
 | Path | What is there |
 |---|---|
-| `memsave/` | Python package: config, db, media, vision, link preview, job queue, search, backup, CLI |
-| `memsave/server/` | FastAPI app and static UI (no build step) |
-| `memsave/server/static/` | `index.html`, `app.js`, `style.css`, `share.html`, `sw.js`, manifest, icons |
-| `extension/` | Chrome MV3 worker, options page and icons |
+| `crates/core/` | Library: config, db, text, storage, media, prompt, ai, linkpreview, jobs, search, backup, buildinfo |
+| `crates/server/` | `memsave-server` binary: axum router, middleware, static/PWA serving, `--healthcheck` |
+| `crates/cli/` | `memsave` binary: init, serve, backup, reindex, retry-failed, stats, version |
+| `static/` | `index.html`, `app.js`, `style.css`, `share.html`, `sw.js`, manifest, icons |
+| `android/` | Kotlin app (Views, platform APIs only), self-updating from GitHub Releases |
+| `deploy/docker/` | `Dockerfile` (multi-stage → debian-slim) and `docker-compose.yml` |
+| `deploy/install.sh` | Linux binary installer (musl x86_64/aarch64) |
 | `deploy/sitehub/` | Traefik fragment for sitehub |
-| `deploy/windows/` | host-side update script with backup and rollback |
-| `tools/` | `make_icons.py`, `bump_version.py` |
-| `tests/` | offline pytest suite |
 | `data/` | runtime data — never commit |
 
 ## Commands
 
 ```bash
-python -m pip install -r requirements.txt
-python -m pip install -r requirements-dev.txt
-python -m memsave init
-python -m memsave serve                 # http://127.0.0.1:8780
-python -m memsave backup [--full]
-python -m memsave reindex [--full]
-python -m memsave retry-failed
-python -m memsave stats
-python -m pytest -q
-node --check memsave/server/static/app.js
-node --check memsave/server/static/sw.js
-docker compose up -d --build
-powershell -ExecutionPolicy Bypass -File deploy\windows\update.ps1
+cargo build --workspace
+cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+cargo fmt --all -- --check
+cargo run -p memsave-cli -- init
+cargo run -p memsave-cli -- serve            # http://127.0.0.1:8780
+cargo run -p memsave-cli -- backup [--full]
+cargo run -p memsave-cli -- reindex [--full]
+cargo run -p memsave-cli -- retry-failed
+cargo run -p memsave-cli -- stats
+node --check static/app.js
+node --check static/sw.js
+docker compose -f deploy/docker/docker-compose.yml up -d
 ```
 
 `MEMSAVE_JOBS=0` disables background workers (used by tests). `MEMSAVE_DATA_DIR` points the
@@ -43,58 +42,54 @@ whole service at a temporary repository in tests.
 
 - **Ingest is fast.** `POST /api/images` writes bytes and a DB row; `prepare` and `recognize`
   run in background workers. Do not move vision calls into the HTTP handler.
-- **The job table is durable.** New job kinds must use `db.enqueue_job`, `claim_job`,
-  `finish_job`/`fail_job`; workers are started in `JobRunner`. A job that updates the image
-  status and then raises must commit that status before raising (see `recognize_job`).
-- **AI output is untrusted.** Keep the tolerant JSON parser, Pydantic validation, category
-  coercion, tag normalization and caps in `prompt.py`.
+- **The job table is durable.** New job kinds use `db::enqueue_job`, `claim_job`,
+  `finish_job`/`fail_job`; workers are started in `jobs::start_workers`. A job that updates the
+  image status and then fails must commit that status before returning (see `prepare_job`).
+- **AI output is untrusted.** Keep the tolerant JSON parser, category coercion, tag
+  normalization and caps in `crates/core/src/prompt.rs`.
 - **Search is hybrid.** FTS5 (exact tokens) plus LIKE fallback for partial words, vector search
   with a score threshold, RRF fusion. `semantic_available()` must not download the model while
   merely browsing; only an actual query/embedding may load it.
-- **Link preview is an SSRF boundary.** Every page/image/redirect URL must go through
-  `linkpreview._assert_public_url`; no private/loopback/link-local addresses, only http/https
-  on ports 80/443, size/time/redirect caps. No image means no DB row.
-- **No admin listener.** Do not add `/admin` or a second port. Backup is `python -m memsave
-  backup` (inside Docker: `docker compose exec memsave ...`). The site is protected only by
-  Cloudflare Access in front of sitehub.
-- **CSRF header.** Every mutating route takes `Depends(require_csrf)` and clients send
-  `X-Memsave-Request: 1`. Never add a mutating route without it.
+- **Link preview is an SSRF boundary.** Every page/image/redirect URL goes through
+  `linkpreview::assert_public_url`; no private/loopback/link-local addresses, only http/https on
+  ports 80/443, size/time/redirect caps. No image means no DB row.
+- **No admin listener.** Do not add `/admin` or a second port. Backup is `memsave backup`
+  (inside Docker: `docker compose exec memsave ...`). The site is protected only by Cloudflare
+  Access in front of sitehub.
+- **CSRF header.** Every mutating route requires `X-Memsave-Request: 1` (middleware in
+  `crates/server/src/web_app.rs`). Never add a mutating route outside the guarded router.
 - **UI has no build step.** Keep vanilla JS/CSS. All UI strings are Russian; code/comments are
   English. Run `node --check` after editing JS.
 - **URL state.** Search, sort, tag and lightbox live in `?q=`, `?sort=`, `?tag=`, `?image=`.
-  Keep `history.pushState`/`replaceState` and `popstate` working.
 - **PWA.** `/manifest.webmanifest` and `/sw.js` are explicit root routes with no-cache headers.
   `sw.js` handles only `POST /share`; it never caches API or images. The public paths are
-  exactly `/manifest.webmanifest`, `/static/favicon.svg`, `/static/icons/*`, both in Traefik
-  and Cloudflare Access Bypass.
-- **Access and cookies.** The extension uploads with `credentials: "include"`; if Access
-  returns HTML instead of JSON, clients must show an auth message rather than parse it.
+  exactly `/manifest.webmanifest`, `/static/favicon.svg`, `/static/icons/*`, both in Traefik and
+  Cloudflare Access Bypass.
+- **Data compatibility.** The SQLite schema is byte-compatible with the Python service:
+  `user_version = 1`, same tables, FTS5 tokenizer and raw float32 embedding BLOBs. A future
+  schema change must bump `SCHEMA_VERSION` and migrate.
 - **Data safety.** Never commit `.env` or `data/`. Never read `data/memsave.db` from the host
   while the container is running if the host can avoid it; use `docker compose exec` for
   backups and reindexing.
 
 ## Versioning
 
-`memsave/__init__.py` is the only source of the application version. `tools/bump_version.py
-X.Y.Z` updates it and `extension/manifest.json`; `--check` fails if they drift. Bump minor for
-a release, tag `vX.Y.Z`, push tags with the branch. `/api/version` and the header render
-`vX.Y.Z` + short commit. The Docker build receives `MEMSAVE_COMMIT`, `MEMSAVE_COMMIT_DATE`,
-`MEMSAVE_VERSION`, `MEMSAVE_CREATED` from `update.ps1`.
+`Cargo.toml` `[workspace.package].version` is the only source of the application version. CI
+bumps it on release and tags `vX.Y.Z`. Do not edit versions or tags by hand.
 
 ## Icons
 
 `tools/icon.svg` is the source: a transparent, glowing download arrow with a purple-to-yellow
-gradient. `tools/make_icons.py` renders the committed PWA and extension PNGs with Chrome; never
-edit the PNGs by hand. The maskable variant uses the same transparent artwork.
+gradient. `tools/make_icons.py` renders the PWA PNGs with Chrome; never edit the PNGs by hand.
 
 ## Tests
 
-Offline only: `tmp_path` rewrites `config.DATA_DIR`, `DB_PATH`, `IMAGES_DIR`, `THUMBS_DIR`,
-`BACKUPS_DIR`, `MODELS_DIR`; `create_app(start_jobs=False)`; fake vision/embedder and local HTML
-fixtures. Add tests for every new route, job kind, parser branch and backup path.
+Offline only: `tempfile` rewrites the data dir, `create_app`-equivalent is the router built via
+`web_app::state` + `web_app::app_router`, fake vision hook and local HTML fixtures. Add tests for
+every new route, job kind, parser branch and backup path.
 
 ## Releases
 
-Do not edit versions or tags: CI releases on push to the default branch. When
-work is finished, write `RELEASE_NOTES.md` (3-6 user-facing bullets), commit and
-push without asking; the release uses the file as its body and deletes it.
+Do not edit versions or tags: CI releases on push to the default branch. When work is finished,
+write `RELEASE_NOTES.md` (3-6 user-facing bullets), commit and push without asking; the release
+uses the file as its body and deletes it.

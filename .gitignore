@@ -11,6 +11,13 @@ backups/
 .sdd/
 .openchamber/
 
+# Rust and Android build output
+target/
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[codz]

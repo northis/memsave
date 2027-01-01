@@ -1,0 +1,29 @@
+[package]
+name = "memsave-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "memsave_server"
+path = "src/lib.rs"
+
+[dependencies]
+memsave-core = { path = "../core" }
+axum.workspace = true
+tokio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+rusqlite.workspace = true
+anyhow.workspace = true
+bytes.workspace = true
+http.workspace = true
+url.workspace = true
+urlencoding.workspace = true
+http-body-util = "0.1"
+reqwest.workspace = true
+
+[dev-dependencies]
+tower.workspace = true
+tempfile = "3"
+image.workspace = true
