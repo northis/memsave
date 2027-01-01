@@ -1,5 +1,7 @@
 # memsave web server image: a static binary and the PWA shell, no Python.
-FROM rust:1-bookworm AS builder
+# trixie (glibc 2.41) is required: the ONNX Runtime binary that fastembed links
+# against needs glibc 2.38+, which bookworm (2.36) does not have.
+FROM rust:1-trixie AS builder
 
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
@@ -10,7 +12,7 @@ ENV MEMSAVE_COMMIT=${MEMSAVE_COMMIT} \
     MEMSAVE_REPO=${MEMSAVE_REPO}
 RUN cargo build --release -p memsave-server
 
-FROM debian:bookworm-slim
+FROM debian:trixie-slim
 
 # The image only needs a trust store: rustls reads the system one.
 RUN apt-get update \

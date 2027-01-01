@@ -33,18 +33,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: x86_64-unknown-linux-musl,aarch64-unknown-linux-musl
       - uses: Swatinem/rust-cache@v2
-      - run: sudo apt-get update && sudo apt-get install -y musl-tools
-      - run: cargo build --release -p memsave-server --target x86_64-unknown-linux-musl
-      - name: Build aarch64 binary
-        run: |
-          cargo install cross --git https://github.com/cross-rs/cross || true
-          # aarch64 musl is built with the cross toolchain in CI.
-          if command -v cross >/dev/null 2>&1; then
-            cross build --release -p memsave-server --target aarch64-unknown-linux-musl
-          fi
+      # glibc, not musl: ONNX Runtime ships no musl build, so the server binary
+      # links against the system glibc (2.38+).
+      - run: cargo build --release -p memsave-server
       - name: Check install script syntax
         run: |
           shellcheck deploy/install.sh || true
@@ -52,7 +44,7 @@ jobs:
       - name: Install from a local release directory
         run: |
           mkdir -p dist
-          cp "target/x86_64-unknown-linux-musl/release/memsave-server" dist/memsave-server-x86_64-unknown-linux-musl
+          cp "target/release/memsave-server" dist/memsave-server-x86_64-unknown-linux-gnu
           MEMSAVE_DOWNLOAD_URL="file://$PWD/dist" sh deploy/install.sh
           test -x "$HOME/.local/bin/memsave-server"
           "$HOME/.local/bin/memsave-server" --version
@@ -79,6 +71,7 @@ jobs:
       - name: Build and test the Android app
         working-directory: android
         run: |
+          chmod +x gradlew
           ./gradlew lintDebug testDebugUnitTest assembleDebug assembleRelease
       - name: APK size gate (1 MiB)
         run: |

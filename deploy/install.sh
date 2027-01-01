@@ -6,8 +6,8 @@ main() {
     repo="${MEMSAVE_REPO:-northis/memsave}"
     arch="$(uname -m)"
     case "$arch" in
-        x86_64) target="x86_64-unknown-linux-musl" ;;
-        aarch64|arm64) target="aarch64-unknown-linux-musl" ;;
+        x86_64) target="x86_64-unknown-linux-gnu" ;;
+        aarch64|arm64) target="aarch64-unknown-linux-gnu" ;;
         *) echo "unsupported architecture: $arch" >&2; exit 1 ;;
     esac
 
