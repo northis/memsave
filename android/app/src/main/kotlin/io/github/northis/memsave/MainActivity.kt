@@ -66,7 +66,7 @@ class MainActivity : Activity() {
                         api.upload(bytes, uri.lastPathSegment ?: "shared.jpg")
                         runOnUiThread { loadImages() }
                     } catch (error: Exception) {
-                        runOnUiThread { toast("Ошибка: ${error.message}") }
+                        runOnUiThread { toast(getString(R.string.error_prefix, error.message.orEmpty())) }
                     }
                 }
             }
@@ -75,9 +75,9 @@ class MainActivity : Activity() {
                 worker.execute {
                     try {
                         api.saveLink(text.trim())
-                        runOnUiThread { toast("Ссылка сохранена") }
+                        runOnUiThread { toast(getString(R.string.link_saved)) }
                     } catch (error: Exception) {
-                        runOnUiThread { toast("Ошибка: ${error.message}") }
+                        runOnUiThread { toast(getString(R.string.error_prefix, error.message.orEmpty())) }
                     }
                 }
             }
@@ -97,7 +97,7 @@ class MainActivity : Activity() {
         val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
 
         query = EditText(this).apply {
-            hint = "Поиск"
+            hint = getString(R.string.search_hint)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
@@ -109,11 +109,11 @@ class MainActivity : Activity() {
             })
         }
         val upload = Button(this).apply {
-            text = "Загрузить"
+            text = getString(R.string.upload)
             setOnClickListener { pickImage() }
         }
         val settingsButton = Button(this).apply {
-            text = "⋮"
+            text = getString(R.string.settings)
             setOnClickListener { showSettings() }
         }
         top.addView(query)
@@ -147,11 +147,11 @@ class MainActivity : Activity() {
                 val json = api.images(text, null, 0, 40)
                 val page = parseGallery(json)
                 runOnUiThread {
-                    status.text = "${page.total} изображений"
+                    status.text = getString(R.string.images_count, page.total)
                     render(page)
                 }
             } catch (error: Exception) {
-                runOnUiThread { toast("Ошибка: ${error.message}") }
+                runOnUiThread { toast(getString(R.string.error_prefix, error.message.orEmpty())) }
             }
         }
     }
@@ -207,7 +207,7 @@ class MainActivity : Activity() {
                 ).joinToString("\n")
                 runOnUiThread { toast(text) }
             } catch (error: Exception) {
-                runOnUiThread { toast("Ошибка: ${error.message}") }
+                runOnUiThread { toast(getString(R.string.error_prefix, error.message.orEmpty())) }
             }
         }
     }
@@ -232,11 +232,11 @@ class MainActivity : Activity() {
                 val filename = uri.lastPathSegment ?: "upload.jpg"
                 api.upload(bytes, filename)
                 runOnUiThread {
-                    toast("Загружено")
+                    toast(getString(R.string.uploaded))
                     loadImages()
                 }
             } catch (error: Exception) {
-                runOnUiThread { toast("Ошибка: ${error.message}") }
+                runOnUiThread { toast(getString(R.string.error_prefix, error.message.orEmpty())) }
             }
         }
     }
@@ -247,17 +247,17 @@ class MainActivity : Activity() {
             setPadding(32, 32, 32, 32)
         }
         val url = EditText(this).apply {
-            hint = "https://memsave.example.com"
+            hint = getString(R.string.server_address_hint)
             setText(settings.serverUrl)
         }
         val token = EditText(this).apply {
-            hint = "Cloudflare Access token"
+            hint = getString(R.string.token_hint)
             setText(settings.token)
         }
-        val save = Button(this).apply { text = "Сохранить" }
-        dialog.addView(TextView(this).apply { text = "Адрес сервера" })
+        val save = Button(this).apply { text = getString(R.string.save) }
+        dialog.addView(TextView(this).apply { text = getString(R.string.server_address) })
         dialog.addView(url)
-        dialog.addView(TextView(this).apply { text = "Токен (необязательно)" })
+        dialog.addView(TextView(this).apply { text = getString(R.string.token_label) })
         dialog.addView(token)
         dialog.addView(save)
 
@@ -265,7 +265,7 @@ class MainActivity : Activity() {
         save.setOnClickListener {
             val normalized = ServerAddress.normalize(url.text.toString())
             if (normalized == null) {
-                toast("Нужен http(s) адрес; http только для localhost")
+                toast(getString(R.string.bad_address))
                 return@setOnClickListener
             }
             settings.serverUrl = normalized

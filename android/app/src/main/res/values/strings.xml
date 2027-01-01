@@ -1,4 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">memsave</string>
+    <string name="images_count">%1$d изображений</string>
+    <string name="search_hint">Поиск</string>
+    <string name="settings">Настройки</string>
+    <string name="server_address_hint">https://memsave.example.com</string>
+    <string name="upload">Загрузить</string>
+    <string name="error_prefix">Ошибка: %1$s</string>
+    <string name="uploaded">Загружено</string>
+    <string name="link_saved">Ссылка сохранена</string>
+    <string name="server_address">Адрес сервера</string>
+    <string name="token_hint">Cloudflare Access token</string>
+    <string name="token_label">Токен (необязательно)</string>
+    <string name="save">Сохранить</string>
+    <string name="bad_address">Нужен http(s) адрес; http только для localhost</string>
 </resources>
