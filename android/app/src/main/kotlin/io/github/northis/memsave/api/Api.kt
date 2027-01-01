@@ -67,7 +67,7 @@ class Api(private val baseUrl: String, private val token: () -> String?) {
     fun version(): String = text("/api/version")
 
     /** Raw bytes of a `/images/...` or `/thumbs/...` path. */
-    fun bytes(path: String): ByteArray = open(path) { connection ->
+    fun bytes(path: String): ByteArray = open(path, "GET") { connection ->
         connection.inputStream.readBytes()
     }
 
