@@ -13,7 +13,8 @@ Kotlin Android app. Data is a SQLite file plus image folders; backup is a CLI co
 | `static/` | `index.html`, `app.js`, `style.css`, `share.html`, `sw.js`, manifest, icons |
 | `android/` | Kotlin app (Views, platform APIs only), self-updating from GitHub Releases |
 | `deploy/docker/` | `Dockerfile` (multi-stage → debian-slim) and `docker-compose.yml` |
-| `deploy/install.sh` | Linux binary installer (musl x86_64/aarch64) |
+| `deploy/install.sh` | Linux binary installer (glibc x86_64/aarch64) |
+| `deploy/install.ps1` | Windows host script: init/start/stop/status/update/uninstall around `docker compose` |
 | `deploy/sitehub/` | Traefik fragment for sitehub |
 | `data/` | runtime data — never commit |
 

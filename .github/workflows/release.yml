@@ -174,8 +174,10 @@ jobs:
           pattern: memsave-*
           path: dist
           merge-multiple: true
-      - name: Add the Linux installer
-        run: cp deploy/install.sh dist/install.sh
+      - name: Add the installers
+        run: |
+          cp deploy/install.sh dist/install.sh
+          cp deploy/install.ps1 dist/install.ps1
       - name: Create the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

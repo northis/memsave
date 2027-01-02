@@ -60,6 +60,22 @@ curl -fsSL https://github.com/northis/memsave/releases/latest/download/install.s
 `install.sh` кладёт `memsave-server` в `~/.local/bin`. Бинарник линкуется с
 glibc 2.38+: у ONNX Runtime нет сборки под musl.
 
+### Windows
+
+Нужны Windows 10/11 и Docker Desktop. Скрипт держит свои файлы в
+`%LOCALAPPDATA%\memsave` и управляет контейнером через `docker compose`:
+
+```powershell
+iwr -useb https://github.com/northis/memsave/releases/latest/download/install.ps1 -OutFile install.ps1
+.\install.ps1 init
+.\install.ps1 start
+```
+
+Команды: `init`, `start`, `stop`, `restart`, `status`, `update`, `uninstall`.
+`init` пишет `docker-compose.yml` и `.env` и спрашивает порт и vision-ключ;
+`update` тянет новый образ и откатывается, если health check не прошёл;
+`uninstall` сохраняет папку данных, если не передан `-RemoveData`.
+
 ### Android
 
 Скачайте [`memsave-android.apk`](https://github.com/northis/memsave/releases/latest/download/memsave-android.apk)

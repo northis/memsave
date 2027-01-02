@@ -28,6 +28,32 @@ jobs:
       - run: cargo test --workspace
       - run: cargo build --workspace --release
 
+  windows-host:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check PowerShell syntax
+        shell: pwsh
+        run: |
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile("$PWD/deploy/install.ps1", [ref]$null, [ref]$errors) | Out-Null
+          if ($errors) { $errors | ForEach-Object { Write-Error $_.Message }; exit 1 }
+      - name: init writes compose and env, uninstall removes them
+        shell: pwsh
+        run: |
+          $home = Join-Path $env:RUNNER_TEMP "memsave-home"
+          $env:MEMSAVE_HOME = $home
+          # Stub docker so the script does not need a running engine.
+          $stub = Join-Path $env:RUNNER_TEMP "docker.cmd"
+          Set-Content -Path $stub -Value "@echo off`r`nexit /b 0"
+          $env:PATH = "$(Split-Path $stub);$env:PATH"
+          pwsh -NoProfile -File deploy/install.ps1 -Command init -Yes -DataDir "$home\data"
+          if (-not (Test-Path "$home/docker-compose.yml")) { Write-Error "no compose file"; exit 1 }
+          if (-not (Test-Path "$home/.env")) { Write-Error "no env file"; exit 1 }
+          pwsh -NoProfile -File deploy/install.ps1 -Command uninstall -Yes
+          if (Test-Path "$home/docker-compose.yml") { Write-Error "compose not removed"; exit 1 }
+          if (-not (Test-Path "$home/data")) { Write-Error "data must survive a plain uninstall"; exit 1 }
+
   linux-host:
     runs-on: ubuntu-latest
     steps:
