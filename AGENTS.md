@@ -14,7 +14,8 @@ Kotlin Android app. Data is a SQLite file plus image folders; backup is a CLI co
 | `android/` | Kotlin app (Views, platform APIs only), self-updating from GitHub Releases |
 | `deploy/docker/` | `Dockerfile` (multi-stage → debian-slim) and `docker-compose.yml` |
 | `deploy/install.sh` | Linux binary installer (glibc x86_64/aarch64) |
-| `deploy/install.ps1` | Windows host script: init/start/stop/status/update/uninstall around `docker compose` |
+| `deploy/host.sh` | Linux host script: init/start/stop/status/update/uninstall around `docker compose` |
+| `deploy/install.ps1` | Windows host script: the same commands around `docker compose` |
 | `deploy/sitehub/` | Traefik fragment for sitehub |
 | `data/` | runtime data — never commit |
 
@@ -72,6 +73,12 @@ whole service at a temporary repository in tests.
 - **Data safety.** Never commit `.env` or `data/`. Never read `data/memsave.db` from the host
   while the container is running if the host can avoid it; use `docker compose exec` for
   backups and reindexing.
+- **Secrets.** The host scripts ask for the vision key with no echo. On Windows it is stored
+  as `dpapi:...` in `.env`; on Linux it goes to `secret-tool` (libsecret) or stays plain in
+  `.env` with mode `0600`. The host decrypts it into `secrets/memsave_vision_api_key`, which
+  Docker mounts as a secret; the server reads `/run/secrets/memsave_vision_api_key`
+  (`MEMSAVE_SECRETS_DIR` in tests) before the environment. Never put the plaintext key in
+  compose or in `docker inspect`.
 
 ## Versioning
 

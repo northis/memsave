@@ -53,6 +53,25 @@ jobs:
           pwsh -NoProfile -File deploy/install.ps1 -Command uninstall -Yes
           if (Test-Path "$installDir/docker-compose.yml") { Write-Error "compose not removed"; exit 1 }
           if (-not (Test-Path "$installDir/data")) { Write-Error "data must survive a plain uninstall"; exit 1 }
+      - name: the key is stored encrypted and mounted as a Docker secret
+        shell: pwsh
+        run: |
+          $installDir = Join-Path $env:RUNNER_TEMP "memsave-secret"
+          $env:MEMSAVE_HOME = $installDir
+          $stub = Join-Path $env:RUNNER_TEMP "docker.cmd"
+          Set-Content -Path $stub -Value "@echo off`r`nexit /b 0"
+          $env:PATH = "$(Split-Path $stub);$env:PATH"
+          pwsh -NoProfile -File deploy/install.ps1 -Command init -Yes -DataDir "$installDir\data" -VisionApiKey "sk-ci-secret"
+          $envText = Get-Content "$installDir/.env" -Raw
+          if ($envText -notmatch 'MEMSAVE_VISION_API_KEY=dpapi:') { Write-Error "the key is not encrypted in .env"; exit 1 }
+          if ($envText -match 'sk-ci-secret') { Write-Error "the plaintext key leaked into .env"; exit 1 }
+          $compose = Get-Content "$installDir/docker-compose.yml" -Raw
+          if ($compose -notmatch 'secrets:') { Write-Error "no Docker secret in compose"; exit 1 }
+          if ($compose -match 'sk-ci-secret') { Write-Error "the plaintext key leaked into compose"; exit 1 }
+          $secretFile = Join-Path $installDir "secrets\memsave_vision_api_key"
+          if ((Get-Content $secretFile -Raw) -ne 'sk-ci-secret') { Write-Error "the secret file is wrong"; exit 1 }
+          pwsh -NoProfile -File deploy/install.ps1 -Command uninstall -Yes
+          if (Test-Path $secretFile) { Write-Error "the secret file survived uninstall"; exit 1 }
 
   linux-host:
     runs-on: ubuntu-latest
@@ -66,7 +85,9 @@ jobs:
       - name: Check install script syntax
         run: |
           shellcheck deploy/install.sh || true
+          shellcheck deploy/host.sh || true
           sh -n deploy/install.sh
+          sh -n deploy/host.sh
       - name: Install from a local release directory
         run: |
           mkdir -p dist
@@ -74,6 +95,25 @@ jobs:
           MEMSAVE_DOWNLOAD_URL="file://$PWD/dist" sh deploy/install.sh
           test -x "$HOME/.local/bin/memsave-server"
           "$HOME/.local/bin/memsave-server" --version
+      - name: The host script writes compose, a secret file and unmounts the key
+        run: |
+          set -eu
+          export MEMSAVE_HOME="$RUNNER_TEMP/memsave-home"
+          mkdir -p "$RUNNER_TEMP/stub"
+          printf '#!/bin/sh\nexit 0\n' > "$RUNNER_TEMP/stub/docker"
+          chmod +x "$RUNNER_TEMP/stub/docker"
+          export PATH="$RUNNER_TEMP/stub:$PATH"
+          sh deploy/host.sh init --yes --vision-key "sk-ci-secret" --data-dir "$MEMSAVE_HOME/data"
+          test -f "$MEMSAVE_HOME/docker-compose.yml"
+          test -f "$MEMSAVE_HOME/.env"
+          grep -q 'secrets:' "$MEMSAVE_HOME/docker-compose.yml"
+          ! grep -q 'sk-ci-secret' "$MEMSAVE_HOME/docker-compose.yml"
+          test "$(cat "$MEMSAVE_HOME/secrets/memsave_vision_api_key")" = "sk-ci-secret"
+          # Without secret-tool the key is plain in .env but mode 0600.
+          test "$(stat -c %a "$MEMSAVE_HOME/.env")" = "600"
+          sh deploy/host.sh uninstall --yes
+          test ! -f "$MEMSAVE_HOME/docker-compose.yml"
+          test -d "$MEMSAVE_HOME/data"
 
   docker:
     strategy:

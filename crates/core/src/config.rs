@@ -84,6 +84,25 @@ pub struct Config {
     pub max_description: usize,
 }
 
+/// The vision key: a Docker secret file wins over the environment.
+///
+/// The host decrypts a `dpapi:`/keyring value and mounts the plaintext at
+/// `/run/secrets/memsave_vision_api_key`; a plain `.env` value still works for
+/// a plain `docker run` and for `memsave serve` without Docker.
+fn vision_api_key() -> String {
+    let dir = std::env::var_os("MEMSAVE_SECRETS_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("/run/secrets"));
+    let path = dir.join("memsave_vision_api_key");
+    if let Ok(text) = std::fs::read_to_string(&path) {
+        let value = text.trim().trim_matches('"').to_string();
+        if !value.is_empty() {
+            return value;
+        }
+    }
+    env_or("MEMSAVE_VISION_API_KEY", "")
+}
+
 /// Extensions accepted as images and their MIME types.
 pub const CONTENT_TYPES: &[(&str, &str)] = &[
     ("jpg", "image/jpeg"),
@@ -136,7 +155,7 @@ impl Config {
             host: env_or("HOST", "0.0.0.0"),
             port: env_int("PORT", 8780) as u16,
 
-            vision_api_key: env_or("MEMSAVE_VISION_API_KEY", ""),
+            vision_api_key: vision_api_key(),
             vision_model: env_or("MEMSAVE_VISION_MODEL", "deepseek/deepseek-v4.1-flash"),
             vision_base_url: env_or("MEMSAVE_VISION_BASE_URL", "https://openrouter.ai/api/v1"),
             vision_timeout: env_int("MEMSAVE_VISION_TIMEOUT", 60) as u64,
@@ -249,5 +268,18 @@ mod tests {
         assert_eq!(config.max_description, 600);
         assert_eq!(config.rrf_k, 60);
         assert!((config.semantic_min_score - 0.18).abs() < 1e-9);
+    }
+
+    #[test]
+    fn secret_file_wins_over_env() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("memsave_vision_api_key"), "from-file\n").unwrap();
+        std::env::set_var("MEMSAVE_SECRETS_DIR", dir.path());
+        std::env::set_var("MEMSAVE_VISION_API_KEY", "from-env");
+        assert_eq!(vision_api_key(), "from-file");
+        std::fs::remove_file(dir.path().join("memsave_vision_api_key")).unwrap();
+        assert_eq!(vision_api_key(), "from-env");
+        std::env::remove_var("MEMSAVE_SECRETS_DIR");
+        std::env::remove_var("MEMSAVE_VISION_API_KEY");
     }
 }

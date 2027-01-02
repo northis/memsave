@@ -55,10 +55,22 @@ you press "Retry AI" in the lightbox.
 
 ```bash
 curl -fsSL https://github.com/northis/memsave/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/northis/memsave/releases/latest/download/host.sh -o host.sh
+sh host.sh init
+sh host.sh start
 ```
 
-`install.sh` puts `memsave-server` into `~/.local/bin`. The binary links against
-glibc 2.38+ because ONNX Runtime has no musl build.
+`install.sh` puts `memsave-server` into `~/.local/bin`; `host.sh` runs the Docker
+container (`init`, `start`, `stop`, `restart`, `status`, `update`, `uninstall`).
+The binary links against glibc 2.38+ because ONNX Runtime has no musl build.
+
+### Secrets
+
+`init` asks for the vision key without echoing it. On Windows the key is stored
+encrypted (DPAPI) as `dpapi:...` in `.env`; on Linux it goes to the keyring
+(`secret-tool`) or, without libsecret, stays in `.env` with mode `0600`. The host
+decrypts it into a private secret file that Docker mounts as a secret, so neither
+`docker inspect` nor the compose file ever holds the plaintext key.
 
 ### Windows
 

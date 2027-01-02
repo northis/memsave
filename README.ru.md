@@ -55,10 +55,23 @@ cp .env.example .env          # впишите MEMSAVE_VISION_API_KEY
 
 ```bash
 curl -fsSL https://github.com/northis/memsave/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/northis/memsave/releases/latest/download/host.sh -o host.sh
+sh host.sh init
+sh host.sh start
 ```
 
-`install.sh` кладёт `memsave-server` в `~/.local/bin`. Бинарник линкуется с
-glibc 2.38+: у ONNX Runtime нет сборки под musl.
+`install.sh` кладёт `memsave-server` в `~/.local/bin`; `host.sh` управляет
+Docker-контейнером (`init`, `start`, `stop`, `restart`, `status`, `update`,
+`uninstall`). Бинарник линкуется с glibc 2.38+: у ONNX Runtime нет сборки под
+musl.
+
+### Секреты
+
+`init` спрашивает vision-ключ без отображения ввода. На Windows ключ хранится
+зашифрованным (DPAPI) как `dpapi:...` в `.env`; на Linux он уходит в keyring
+(`secret-tool`) или, без libsecret, остаётся в `.env` с правами `0600`. Хост
+расшифровывает его в отдельный файл, который Docker монтирует как secret:
+открытого ключа нет ни в `docker inspect`, ни в compose.
 
 ### Windows
 

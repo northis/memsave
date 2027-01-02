@@ -181,6 +181,8 @@ jobs:
         run: |
           cp deploy/install.sh dist/install.sh
           cp deploy/install.ps1 dist/install.ps1
+          cp deploy/host.sh dist/host.sh
+          cp deploy/host.sh dist/host.sh
       - name: Create the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
