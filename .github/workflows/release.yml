@@ -23,12 +23,15 @@ jobs:
       - id: version
         run: |
           version=$(grep -m1 '^version' Cargo.toml | sed -E 's/.*"([^"]+)".*/\1/')
+          IFS=. read -r major minor patch <<<"$version"
           tag="v$version"
-          if git rev-parse -q --verify "refs/tags/$tag" >/dev/null 2>&1; then
-            IFS=. read -r major minor patch <<<"$version"
-            tag="v$major.$minor.$((patch + 1))"
-            version="$major.$minor.$((patch + 1))"
-          fi
+          # A re-run on a commit whose tag already exists must not reuse it:
+          # bump the patch until the tag is free.
+          while git rev-parse -q --verify "refs/tags/$tag" >/dev/null 2>&1; do
+            patch=$((patch + 1))
+            tag="v$major.$minor.$patch"
+          done
+          version="$major.$minor.$patch"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
@@ -183,7 +186,9 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           tag="${{ needs.version.outputs.tag }}"
-          if [ -f RELEASE_NOTES.md ]; then
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" dist/* --clobber
+          elif [ -f RELEASE_NOTES.md ]; then
             gh release create "$tag" dist/* --title "$tag" --notes-file RELEASE_NOTES.md
           else
             gh release create "$tag" dist/* --title "$tag" --generate-notes
