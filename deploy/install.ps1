@@ -278,20 +278,17 @@ function Write-SecretFile {
         return
     }
     New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    # Rewrite through a fresh file: setting DACL protection again on an existing
+    # file needs SeSecurityPrivilege and fails for a normal user.
+    $temp = "$file.tmp"
+    Set-Content -Path $temp -Value $Plain -Encoding ASCII -NoNewline
     # Only this user may read the plaintext copy the container mounts.
-    $acl = Get-Acl $file -ErrorAction SilentlyContinue
-    if (-not $acl) {
-        Set-Content -Path $file -Value $Plain -Encoding ASCII -NoNewline
-        $acl = Get-Acl $file
-    } else {
-        Set-Content -Path $file -Value $Plain -Encoding ASCII -NoNewline
-    }
-    $acl.SetAccessRuleProtection($true, $false)
     $current = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
-    $rule = New-Object System.Security.AccessControl.FileSystemAccessRule(
-        $current, "FullControl", "Allow")
-    $acl.AddAccessRule($rule)
-    Set-Acl -Path $file -AclObject $acl
+    & icacls $temp /inheritance:r /grant:r "${current}:F" > $null 2>&1
+    if ($LASTEXITCODE -ne 0) {
+        Write-Warn "could not restrict the ACL of $file; it holds the vision key in plaintext"
+    }
+    Move-Item -Force $temp $file
 }
 
 function Read-SecretInput {
