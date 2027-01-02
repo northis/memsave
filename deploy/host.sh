@@ -1,12 +1,12 @@
 #!/bin/sh
 # memsave host script for Linux: run the Docker container, update it, remove it.
 #
-#   sh memsave install          # download the server binary to ~/.local/bin
-#   sh memsave init             # write docker-compose.yml and .env
-#   sh memsave start
-#   sh memsave status
-#   sh memsave update
-#   sh memsave uninstall
+#   memsave install          # download the server binary to ~/.local/bin
+#   memsave init             # write docker-compose.yml and .env
+#   memsave start
+#   memsave status
+#   memsave update
+#   memsave uninstall
 
 # Everything is in a function that the last line calls: a script that was
 # downloaded only in part does nothing.
@@ -40,7 +40,7 @@ usage() {
     cat <<'EOF'
 memsave host script for Linux
 
-Usage: sh memsave <command> [options]
+Usage: memsave <command> [options]
 
 Commands:
   install          Download the server binary into ~/.local/bin
@@ -81,6 +81,24 @@ env_get() {
     key=$1
     [ -f "$ENV_FILE" ] || return 0
     sed -n "s/^$key=//p" "$ENV_FILE" | head -n1
+}
+
+# Ask one setting; Enter keeps the current value.
+read_setting() {
+    prompt=$1
+    current=$2
+    if [ -n "$current" ]; then
+        printf '%s [%s]: ' "$prompt" "$current" >&2
+    else
+        printf '%s: ' "$prompt" >&2
+    fi
+    read -r answer || answer=""
+    answer=$(printf '%s' "$answer" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
+    if [ -z "$answer" ]; then
+        printf '%s' "$current"
+    else
+        printf '%s' "$answer"
+    fi
 }
 
 # Read a secret from the terminal without echoing it.
@@ -246,7 +264,7 @@ do_install() {
     ln -sf "$dest/memsave-server" "$dest/memsave"
     ok "Installed to $dest/memsave-server"
     command -v docker >/dev/null || info "Docker was not found: https://docs.docker.com/engine/install/"
-    info "Next: sh memsave init"
+    info "Next: memsave init"
 }
 
 do_init() {
@@ -290,16 +308,32 @@ do_init() {
     [ -n "$base_url" ] || base_url=https://openrouter.ai/api/v1
     [ -n "$bind_addr" ] || bind_addr=$(env_get MEMSAVE_BIND_ADDR)
     [ -n "$bind_addr" ] || bind_addr=10.77.77.21
+    [ -n "$tag" ] || tag=$(env_get MEMSAVE_TAG)
+    [ -n "$tag" ] || tag=latest
+    current_port=$(env_get MEMSAVE_PORT)
+    [ -n "$current_port" ] || current_port=$port
 
     current=$(env_get MEMSAVE_VISION_API_KEY)
     has_key=0
     [ -n "$current" ] && has_key=1
 
-    if [ -z "$vision_key" ] && [ "$yes" != "1" ]; then
-        if [ "$has_key" = "1" ]; then
-            vision_key=$(read_secret "Vision API key (not shown)" " [set, Enter keeps]")
-        else
-            vision_key=$(read_secret "Vision API key (not shown)" "")
+    if [ "$yes" != "1" ]; then
+        info "Press Enter to keep the value shown in brackets."
+        port=$(read_setting "Host port" "$current_port")
+        case "$port" in
+            '' | *[!0-9]*) fail "port must be a number" ;;
+        esac
+        data_dir=$(read_setting "Data directory on this computer" "$data_dir")
+        model=$(read_setting "Vision model" "$model")
+        base_url=$(read_setting "Vision API base URL" "$base_url")
+        bind_addr=$(read_setting "VPN address for sitehub (10.77.77.21)" "$bind_addr")
+        tag=$(read_setting "Image tag" "$tag")
+        if [ -z "$vision_key" ]; then
+            if [ "$has_key" = "1" ]; then
+                vision_key=$(read_secret "Vision API key (not shown)" " [set, Enter keeps]")
+            else
+                vision_key=$(read_secret "Vision API key (not shown)" "")
+            fi
         fi
     fi
 
@@ -323,14 +357,54 @@ do_init() {
     prepare_secret
     write_compose
 
+    install_command
+
     ok "Installed in $CASE_DIR"
     ok "Data directory: $data_dir"
-    info "Next: sh memsave start"
+    info "Next: memsave start"
+}
+
+# Put this script into ~/.local/bin/memsave and make sure that folder is in PATH.
+install_command() {
+    bin_dir=${MEMSAVE_BIN_DIR:-$HOME/.local/bin}
+    mkdir -p "$bin_dir"
+    target=$bin_dir/memsave
+    if [ "$0" != "$target" ]; then
+        cp "$0" "$target" 2>/dev/null || true
+        chmod 755 "$target" 2>/dev/null || true
+    fi
+    case ":$PATH:" in
+        *":$bin_dir:"*) return 0 ;;
+    esac
+    # Add the folder to the user's shell profile once, without duplicating it.
+    for profile in "$HOME/.profile" "$HOME/.bashrc" "$HOME/.zshrc"; do
+        [ -e "$profile" ] || continue
+        if grep -q "memsave-bin:$bin_dir" "$profile" 2>/dev/null; then
+            continue
+        fi
+        printf '\n# memsave host command\nexport PATH="%s:$PATH" # memsave-bin:%s\n' "$bin_dir" "$bin_dir" >> "$profile"
+    done
+    info "Added $bin_dir to PATH; open a new shell or run: export PATH=\"$bin_dir:\$PATH\""
+}
+
+# Remove the memsave command and the PATH line install_command added.
+remove_command() {
+    bin_dir=${MEMSAVE_BIN_DIR:-$HOME/.local/bin}
+    rm -f "$bin_dir/memsave"
+    for profile in "$HOME/.profile" "$HOME/.bashrc" "$HOME/.zshrc"; do
+        [ -e "$profile" ] || continue
+        # Drop the two lines install_command added: the comment and the export.
+        if grep -q "memsave-bin:$bin_dir" "$profile" 2>/dev/null; then
+            grep -v "memsave-bin:$bin_dir" "$profile" \
+                | grep -v "^# memsave host command\$" > "$profile.memsave-tmp" \
+                && mv "$profile.memsave-tmp" "$profile" || rm -f "$profile.memsave-tmp"
+        fi
+    done
 }
 
 do_start() {
     require_docker
-    [ -f "$COMPOSE_FILE" ] || fail "not configured yet; run: sh memsave init"
+    [ -f "$COMPOSE_FILE" ] || fail "not configured yet; run: memsave init"
     prepare_secret
     write_compose
     tag=$(env_get MEMSAVE_TAG); [ -n "$tag" ] || tag=latest
@@ -376,7 +450,7 @@ do_update() {
         esac
     done
     require_docker
-    [ -f "$COMPOSE_FILE" ] || fail "not configured yet; run: sh memsave init"
+    [ -f "$COMPOSE_FILE" ] || fail "not configured yet; run: memsave init"
     previous=$(env_get MEMSAVE_TAG)
     sed -i "s/^MEMSAVE_TAG=.*/MEMSAVE_TAG=$tag/" "$ENV_FILE"
     prepare_secret
@@ -434,6 +508,7 @@ do_uninstall() {
     [ -f "$COMPOSE_FILE" ] && rm -f "$COMPOSE_FILE"
     [ -f "$ENV_FILE" ] && rm -f "$ENV_FILE"
     rm -rf "$SECRET_DIR"
+    remove_command
     ok "memsave removed from $CASE_DIR"
     if [ "$remove_data" = "1" ]; then
         if [ -n "$data_dir" ] && [ -d "$data_dir" ]; then

@@ -72,6 +72,33 @@ jobs:
           if ((Get-Content $secretFile -Raw) -ne 'sk-ci-secret') { Write-Error "the secret file is wrong"; exit 1 }
           pwsh -NoProfile -File deploy/install.ps1 -Command uninstall -Yes
           if (Test-Path $secretFile) { Write-Error "the secret file survived uninstall"; exit 1 }
+      - name: init asks every setting and installs the memsave command
+        shell: pwsh
+        run: |
+          $installDir = Join-Path $env:RUNNER_TEMP "memsave-command"
+          $env:MEMSAVE_HOME = $installDir
+          $stub = Join-Path $env:RUNNER_TEMP "docker.cmd"
+          Set-Content -Path $stub -Value "@echo off`r`nexit /b 0"
+          $env:PATH = "$(Split-Path $stub);$env:PATH"
+          pwsh -NoProfile -File deploy/install.ps1 -Command init -Yes -Port 8793 -DataDir "$installDir\data" `
+            -VisionModel "custom/model" -VisionBaseUrl "https://x/api" -BindAddr "10.0.0.5" -Tag "v9.9.9"
+          $envText = Get-Content "$installDir/.env" -Raw
+          if ($envText -notmatch 'MEMSAVE_PORT=8793') { Write-Error "port was not saved"; exit 1 }
+          if ($envText -notmatch 'MEMSAVE_VISION_MODEL=custom/model') { Write-Error "model was not saved"; exit 1 }
+          if ($envText -notmatch 'MEMSAVE_BIND_ADDR=10.0.0.5') { Write-Error "bind address was not saved"; exit 1 }
+          if ($envText -notmatch 'MEMSAVE_TAG=v9.9.9') { Write-Error "tag was not saved"; exit 1 }
+          if (-not (Test-Path "$installDir/bin/memsave.cmd")) { Write-Error "no memsave command"; exit 1 }
+          $userPath = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey("Environment").GetValue("Path")
+          if ($userPath -notlike "*memsave-command\bin*") { Write-Error "bin folder is not in PATH"; exit 1 }
+          # The prompt help lists the settings it asks for.
+          $script = Get-Content deploy/install.ps1 -Raw
+          foreach ($label in @("Host port", "Data directory on this computer", "Vision model", "Vision API base URL", "VPN address for sitehub", "Image tag")) {
+            if ($script -notmatch [regex]::Escape($label)) { Write-Error "init does not ask: $label"; exit 1 }
+          }
+          pwsh -NoProfile -File deploy/install.ps1 -Command uninstall -Yes
+          $userPath = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey("Environment").GetValue("Path")
+          if ($userPath -like "*memsave-command\bin*") { Write-Error "bin folder stayed in PATH after uninstall"; exit 1 }
+          if (Test-Path "$installDir/bin/memsave.cmd") { Write-Error "the command survived uninstall"; exit 1 }
 
   linux-host:
     runs-on: ubuntu-latest
@@ -99,7 +126,10 @@ jobs:
         run: |
           set -eu
           export MEMSAVE_HOME="$RUNNER_TEMP/memsave-home"
-          mkdir -p "$RUNNER_TEMP/stub"
+          export MEMSAVE_BIN_DIR="$MEMSAVE_HOME/bin"
+          export HOME="$RUNNER_TEMP/memsave-home-dir"
+          mkdir -p "$HOME" "$RUNNER_TEMP/stub"
+          touch "$HOME/.bashrc"
           printf '#!/bin/sh\nexit 0\n' > "$RUNNER_TEMP/stub/docker"
           chmod +x "$RUNNER_TEMP/stub/docker"
           export PATH="$RUNNER_TEMP/stub:$PATH"
@@ -114,6 +144,31 @@ jobs:
           sh deploy/host.sh uninstall --yes
           test ! -f "$MEMSAVE_HOME/docker-compose.yml"
           test -d "$MEMSAVE_HOME/data"
+      - name: init asks every setting and installs the memsave command
+        run: |
+          set -eu
+          export MEMSAVE_HOME="$RUNNER_TEMP/memsave-command"
+          export MEMSAVE_BIN_DIR="$MEMSAVE_HOME/bin"
+          export HOME="$RUNNER_TEMP/memsave-home-dir"
+          mkdir -p "$HOME"
+          touch "$HOME/.bashrc"
+          export PATH="$RUNNER_TEMP/stub:$PATH"
+          sh deploy/host.sh init --yes --port 8793 --data-dir "$MEMSAVE_HOME/data" \
+            --model "custom/model" --base-url "https://x/api" --bind-addr "10.0.0.5" --tag "v9.9.9"
+          grep -q 'MEMSAVE_PORT=8793' "$MEMSAVE_HOME/.env"
+          grep -q 'MEMSAVE_VISION_MODEL=custom/model' "$MEMSAVE_HOME/.env"
+          grep -q 'MEMSAVE_BIND_ADDR=10.0.0.5' "$MEMSAVE_HOME/.env"
+          grep -q 'MEMSAVE_TAG=v9.9.9' "$MEMSAVE_HOME/.env"
+          test -x "$MEMSAVE_BIN_DIR/memsave"
+          grep -q 'memsave-bin' "$HOME/.bashrc"
+          # The interactive run asks every setting.
+          script=$(cat deploy/host.sh)
+          for label in "Host port" "Data directory on this computer" "Vision model" "Vision API base URL" "VPN address for sitehub" "Image tag"; do
+            printf '%s' "$script" | grep -q "$label"
+          done
+          sh deploy/host.sh uninstall --yes
+          test ! -e "$MEMSAVE_BIN_DIR/memsave"
+          ! grep -q 'memsave-bin' "$HOME/.bashrc"
 
   docker:
     strategy:

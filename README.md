@@ -57,20 +57,23 @@ you press "Retry AI" in the lightbox.
 curl -fsSL https://github.com/northis/memsave/releases/latest/download/install.sh | sh
 curl -fsSL https://github.com/northis/memsave/releases/latest/download/host.sh -o host.sh
 sh host.sh init
-sh host.sh start
+memsave start
 ```
 
 `install.sh` puts `memsave-server` into `~/.local/bin`; `host.sh` runs the Docker
-container (`init`, `start`, `stop`, `restart`, `status`, `update`, `uninstall`).
-The binary links against glibc 2.38+ because ONNX Runtime has no musl build.
+container (`init`, `start`, `stop`, `restart`, `status`, `update`, `uninstall`)
+and installs itself as `~/.local/bin/memsave`, adding that folder to PATH. The
+binary links against glibc 2.38+ because ONNX Runtime has no musl build.
 
 ### Secrets
 
-`init` asks for the vision key without echoing it. On Windows the key is stored
-encrypted (DPAPI) as `dpapi:...` in `.env`; on Linux it goes to the keyring
-(`secret-tool`) or, without libsecret, stays in `.env` with mode `0600`. The host
-decrypts it into a private secret file that Docker mounts as a secret, so neither
-`docker inspect` nor the compose file ever holds the plaintext key.
+`init` asks for each setting (port, data folder, model, base URL, VPN address,
+tag) with its current value, and asks for the vision key without echoing it. On
+Windows the key is stored encrypted (DPAPI) as `dpapi:...` in `.env`; on Linux it
+goes to the keyring (`secret-tool`) or, without libsecret, stays in `.env` with
+mode `0600`. The host decrypts it into a private secret file that Docker mounts as
+a secret, so neither `docker inspect` nor the compose file ever holds the
+plaintext key.
 
 ### Windows
 
@@ -80,13 +83,16 @@ You need Windows 10/11 and Docker Desktop. The script keeps its files in
 ```powershell
 iwr -useb https://github.com/northis/memsave/releases/latest/download/install.ps1 -OutFile install.ps1
 .\install.ps1 init
-.\install.ps1 start
+memsave start
 ```
 
-Commands: `init`, `start`, `stop`, `restart`, `status`, `update`, `uninstall`.
-`init` writes `docker-compose.yml` and `.env` and asks for the port and the vision
-key; `update` pulls a newer image and rolls back when the health check fails;
-`uninstall` keeps the data directory unless you pass `-RemoveData`.
+`init` asks for each setting (port, data folder, model, base URL, VPN address, tag)
+with its current value and for the vision key without echoing it, writes
+`docker-compose.yml` and `.env`, and installs the `memsave` command into
+`%LOCALAPPDATA%\memsave\bin`, adding it to the user PATH. Commands: `init`,
+`start`, `stop`, `restart`, `status`, `update`, `uninstall`. `update` pulls a newer
+image and rolls back when the health check fails; `uninstall` keeps the data
+directory unless you pass `-RemoveData` and removes the command from PATH.
 
 ### Android
 

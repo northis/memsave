@@ -57,21 +57,22 @@ cp .env.example .env          # впишите MEMSAVE_VISION_API_KEY
 curl -fsSL https://github.com/northis/memsave/releases/latest/download/install.sh | sh
 curl -fsSL https://github.com/northis/memsave/releases/latest/download/host.sh -o host.sh
 sh host.sh init
-sh host.sh start
+memsave start
 ```
 
 `install.sh` кладёт `memsave-server` в `~/.local/bin`; `host.sh` управляет
 Docker-контейнером (`init`, `start`, `stop`, `restart`, `status`, `update`,
-`uninstall`). Бинарник линкуется с glibc 2.38+: у ONNX Runtime нет сборки под
-musl.
+`uninstall`) и ставит себя как `~/.local/bin/memsave`, добавляя эту папку в PATH.
+Бинарник линкуется с glibc 2.38+: у ONNX Runtime нет сборки под musl.
 
 ### Секреты
 
-`init` спрашивает vision-ключ без отображения ввода. На Windows ключ хранится
-зашифрованным (DPAPI) как `dpapi:...` в `.env`; на Linux он уходит в keyring
-(`secret-tool`) или, без libsecret, остаётся в `.env` с правами `0600`. Хост
-расшифровывает его в отдельный файл, который Docker монтирует как secret:
-открытого ключа нет ни в `docker inspect`, ни в compose.
+`init` спрашивает каждую настройку (порт, папка данных, модель, base URL,
+VPN-адрес, тег) с текущим значением и vision-ключ без отображения ввода. На
+Windows ключ хранится зашифрованным (DPAPI) как `dpapi:...` в `.env`; на Linux он
+уходит в keyring (`secret-tool`) или, без libsecret, остаётся в `.env` с правами
+`0600`. Хост расшифровывает его в отдельный файл, который Docker монтирует как
+secret: открытого ключа нет ни в `docker inspect`, ни в compose.
 
 ### Windows
 
@@ -81,13 +82,16 @@ musl.
 ```powershell
 iwr -useb https://github.com/northis/memsave/releases/latest/download/install.ps1 -OutFile install.ps1
 .\install.ps1 init
-.\install.ps1 start
+memsave start
 ```
 
-Команды: `init`, `start`, `stop`, `restart`, `status`, `update`, `uninstall`.
-`init` пишет `docker-compose.yml` и `.env` и спрашивает порт и vision-ключ;
-`update` тянет новый образ и откатывается, если health check не прошёл;
-`uninstall` сохраняет папку данных, если не передан `-RemoveData`.
+`init` спрашивает каждую настройку (порт, папка данных, модель, base URL,
+VPN-адрес, тег) с текущим значением и vision-ключ без отображения ввода, пишет
+`docker-compose.yml` и `.env`, ставит команду `memsave` в
+`%LOCALAPPDATA%\memsave\bin` и добавляет её в пользовательский PATH. Команды:
+`init`, `start`, `stop`, `restart`, `status`, `update`, `uninstall`. `update`
+тянет новый образ и откатывается, если health check не прошёл; `uninstall`
+сохраняет папку данных, если не передан `-RemoveData`, и убирает команду из PATH.
 
 ### Android
 
